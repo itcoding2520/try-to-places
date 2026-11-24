@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { logout } from "./actions";
 
 export default function Home() {
   return (
@@ -64,6 +65,10 @@ export default function Home() {
           </a>
         </div>
       </main>
+
+      <form action={logout}>
+      <button type="submit">Đăng xuất</button>
+    </form>
     </div>
   );
 }
