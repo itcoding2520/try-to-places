@@ -1,7 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { redirect } from "next/navigation";
 
 export type CreatePlaceState = {
@@ -12,6 +12,10 @@ export type CreatePlaceState = {
 
 const PLACE_ID_PATTERN = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 
+function isPublicChecked(formData: FormData): boolean {
+  return formData.getAll("is_public").some((value) => value === "true" || value === "on" || value === "1");
+}
+
 export async function createPlace(
   _previousState: CreatePlaceState,
   formData: FormData,
@@ -21,6 +25,7 @@ export async function createPlace(
   const address = String(formData.get("address") ?? "").trim();
   const priceValue = String(formData.get("average_dish_price_vnd") ?? "").trim();
   const status = String(formData.get("status") ?? "want_to_try");
+  const isPublic = isPublicChecked(formData);
 
   if (!name) {
     return { error: "Vui lòng nhập tên quán." };
@@ -35,18 +40,26 @@ export async function createPlace(
   }
 
   const supabase = await createClient();
+  if (isPublic) {
+    const { data: duplicate, error: duplicateError } = await supabase.from("places").select("id").eq("is_public", true).ilike("name", name).ilike("address", address || "").limit(1).maybeSingle();
+    if (duplicateError) return { error: "Không thể kiểm tra quán trùng. Vui lòng thử lại." };
+    if (duplicate) return { error: "Đã có quán công khai cùng tên và địa chỉ." };
+  }
   const { data, error } = await supabase.from("places").insert({
     name,
     specialties: specialties || null,
     address: address || null,
     average_dish_price_vnd: priceValue ? Number(priceValue) : null,
     status,
+    is_public: isPublic,
   }).select("id").single();
 
   if (error) {
+    if (error.code === "23505") return { error: "Đã có quán công khai cùng tên và địa chỉ." };
     return { error: "Không thể lưu quán. Vui lòng thử lại." };
   }
 
+  revalidateTag("public-places", "max");
   revalidatePath("/");
   return { success: true, placeId: data.id };
 }
@@ -61,6 +74,7 @@ export async function updatePlace(
   const address = String(formData.get("address") ?? "").trim();
   const priceValue = String(formData.get("average_dish_price_vnd") ?? "").trim();
   const status = String(formData.get("status") ?? "want_to_try");
+  const isPublic = isPublicChecked(formData);
 
   if (!PLACE_ID_PATTERN.test(id)) {
     return { error: "Không tìm thấy quán để cập nhật." };
@@ -79,20 +93,53 @@ export async function updatePlace(
   }
 
   const supabase = await createClient();
+  if (isPublic) {
+    const { data: duplicate, error: duplicateError } = await supabase.from("places").select("id").eq("is_public", true).neq("id", id).ilike("name", name).ilike("address", address || "").limit(1).maybeSingle();
+    if (duplicateError) return { error: "Không thể kiểm tra quán trùng. Vui lòng thử lại." };
+    if (duplicate) return { error: "Đã có quán công khai cùng tên và địa chỉ." };
+  }
   const { data, error } = await supabase.from("places").update({
     name,
     specialties: specialties || null,
     address: address || null,
     average_dish_price_vnd: priceValue ? Number(priceValue) : null,
     status,
+    is_public: isPublic,
   }).eq("id", id).select("id").maybeSingle();
 
   if (error) {
+    if (error.code === "23505") return { error: "Đã có quán công khai cùng tên và địa chỉ." };
     return { error: "Không thể lưu quán. Vui lòng thử lại." };
   }
 
   if (!data) {
     return { error: "Không tìm thấy quán để cập nhật." };
+  }
+
+  revalidateTag("public-places", "max");
+  revalidatePath("/");
+  return { success: true };
+}
+
+export async function setPlaceWishlist(
+  placeId: string,
+  shouldSave: boolean,
+): Promise<CreatePlaceState> {
+  if (!PLACE_ID_PATTERN.test(placeId)) {
+    return { error: "Không tìm thấy quán để lưu." };
+  }
+
+  const supabase = await createClient();
+  const { data: claimsData } = await supabase.auth.getClaims();
+  const userId = typeof claimsData?.claims?.sub === "string" ? claimsData.claims.sub : null;
+  if (!userId) return { error: "Vui lòng đăng nhập để lưu quán yêu thích." };
+
+  if (shouldSave) {
+    const { error } = await supabase.from("place_wishlists").insert({ user_id: userId, place_id: placeId });
+    if (error && error.code !== "23505") return { error: "Không thể lưu quán yêu thích. Vui lòng thử lại." };
+  } else {
+    const { error } = await supabase.from("place_wishlists").delete().eq("user_id", userId).eq("place_id", placeId);
+    if (error) return { error: "Không thể xóa quán khỏi danh sách đã lưu. Vui lòng thử lại." };
   }
 
   revalidatePath("/");
@@ -127,6 +174,7 @@ export async function changePlaceStatus(formData: FormData): Promise<CreatePlace
     return { error: "Không tìm thấy quán để cập nhật trạng thái." };
   }
 
+  revalidateTag("public-places", "max");
   revalidatePath("/");
   return { success: true };
 }
@@ -206,6 +254,7 @@ export async function deletePlace(
     return { error: "Không tìm thấy quán để xóa." };
   }
 
+  revalidateTag("public-places", "max");
   revalidatePath("/");
   return { success: true };
 }
