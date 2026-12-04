@@ -3,21 +3,47 @@
 import { useActionState, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createPlace, type CreatePlaceState } from "@/app/(private)/actions";
+import { uploadPlaceImages, withoutPlaceImageFiles } from "@/lib/supabase/place-images";
 
 const initialState: CreatePlaceState = {};
 
 export default function AddPlaceDialog() {
   const [isOpen, setIsOpen] = useState(false);
+  const [hasCreatedPlace, setHasCreatedPlace] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
+  const createdPlaceIdRef = useRef<string | null>(null);
   const router = useRouter();
   const submitPlace = useCallback(async (previousState: CreatePlaceState, formData: FormData) => {
-    const result = await createPlace(previousState, formData);
-    if (result.success) {
+    const images = formData.getAll("place_images").filter((value): value is File => value instanceof File && value.size > 0);
+    const menuImages = formData.getAll("menu_images").filter((value): value is File => value instanceof File && value.size > 0);
+    let placeId = createdPlaceIdRef.current;
+    const isRetry = Boolean(placeId);
+    if (!placeId) {
+      const result = await createPlace(previousState, withoutPlaceImageFiles(formData));
+      if (result.error || !result.placeId) return result;
+      placeId = result.placeId;
+      createdPlaceIdRef.current = placeId;
+      setHasCreatedPlace(true);
+    }
+
+    if (isRetry && images.length === 0 && menuImages.length === 0) {
+      return { error: "Quán đã được lưu. Hãy chọn lại ảnh chưa tải lên rồi nhấn lưu để thử lại." };
+    }
+
+    const uploadResult = await uploadPlaceImages(placeId, images, menuImages);
+    if (!uploadResult.success) {
+      router.refresh();
+      return { error: `Quán đã được lưu. ${uploadResult.error} Hãy chọn lại ảnh rồi nhấn lưu để thử lại.` };
+    }
+
+    createdPlaceIdRef.current = null;
+    setHasCreatedPlace(false);
+    if (placeId) {
       formRef.current?.reset();
       setIsOpen(false);
       router.refresh();
     }
-    return result;
+    return { success: true };
   }, [router]);
   const [state, formAction, isPending] = useActionState(submitPlace, initialState);
 
@@ -25,7 +51,11 @@ export default function AddPlaceDialog() {
     if (!isOpen) return;
 
     function closeOnEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") setIsOpen(false);
+      if (event.key === "Escape") {
+        createdPlaceIdRef.current = null;
+        setHasCreatedPlace(false);
+        setIsOpen(false);
+      }
     }
 
     window.addEventListener("keydown", closeOnEscape);
@@ -40,7 +70,11 @@ export default function AddPlaceDialog() {
 
       {isOpen && (
         <div className="place-dialog-backdrop" onMouseDown={(event) => {
-          if (event.target === event.currentTarget) setIsOpen(false);
+          if (event.target === event.currentTarget) {
+            createdPlaceIdRef.current = null;
+            setHasCreatedPlace(false);
+            setIsOpen(false);
+          }
         }}>
           <section
             aria-labelledby="add-place-title"
@@ -54,7 +88,7 @@ export default function AddPlaceDialog() {
                 aria-label="Đóng"
                 className="place-dialog-close"
                 type="button"
-                onClick={() => setIsOpen(false)}
+                onClick={() => { createdPlaceIdRef.current = null; setHasCreatedPlace(false); setIsOpen(false); }}
               >
                 ×
               </button>
@@ -99,14 +133,27 @@ export default function AddPlaceDialog() {
                 </label>
               </div>
 
+              <div className="place-media-upload-grid">
+                <label className="place-form-field">
+                  <span>Ảnh quán</span>
+                  <input accept="image/jpeg,image/png,image/webp" multiple name="place_images" type="file" />
+                  <small>JPEG, PNG hoặc WebP · tối đa 2 MB mỗi ảnh</small>
+                </label>
+                <label className="place-form-field">
+                  <span>Ảnh menu</span>
+                  <input accept="image/jpeg,image/png,image/webp" multiple name="menu_images" type="file" />
+                  <small>Có thể chọn nhiều ảnh menu</small>
+                </label>
+              </div>
+
               {state.error && <p className="place-form-error" role="alert">{state.error}</p>}
 
               <div className="place-dialog-actions">
-                <button className="btn secondary" type="button" onClick={() => setIsOpen(false)}>
+                <button className="btn secondary" type="button" onClick={() => { createdPlaceIdRef.current = null; setHasCreatedPlace(false); setIsOpen(false); }}>
                   Huỷ
                 </button>
                 <button className="btn primary" disabled={isPending} type="submit">
-                  {isPending ? "Đang lưu…" : "Lưu quán"}
+                  {isPending ? "Đang lưu…" : hasCreatedPlace ? "Thử tải ảnh lại" : "Lưu quán"}
                 </button>
               </div>
             </form>

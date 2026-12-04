@@ -7,6 +7,7 @@ import { redirect } from "next/navigation";
 export type CreatePlaceState = {
   error?: string;
   success?: boolean;
+  placeId?: string;
 };
 
 const PLACE_ID_PATTERN = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
@@ -21,8 +22,8 @@ export async function createPlace(
   const priceValue = String(formData.get("average_dish_price_vnd") ?? "").trim();
   const status = String(formData.get("status") ?? "want_to_try");
 
-  if (!name || !specialties || !address) {
-    return { error: "Vui lòng điền tên quán, món muốn thử và địa chỉ." };
+  if (!name) {
+    return { error: "Vui lòng nhập tên quán." };
   }
 
   if (priceValue && (!/^\d+$/.test(priceValue) || Number(priceValue) <= 0)) {
@@ -34,20 +35,20 @@ export async function createPlace(
   }
 
   const supabase = await createClient();
-  const { error } = await supabase.from("places").insert({
+  const { data, error } = await supabase.from("places").insert({
     name,
-    specialties,
-    address,
+    specialties: specialties || null,
+    address: address || null,
     average_dish_price_vnd: priceValue ? Number(priceValue) : null,
     status,
-  });
+  }).select("id").single();
 
   if (error) {
     return { error: "Không thể lưu quán. Vui lòng thử lại." };
   }
 
   revalidatePath("/");
-  return { success: true };
+  return { success: true, placeId: data.id };
 }
 
 export async function updatePlace(
