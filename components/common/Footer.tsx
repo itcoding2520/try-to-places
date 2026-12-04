@@ -12,7 +12,12 @@ export default function Footer({ isAuthenticated = false }: FooterProps) {
   const [feedbackError, setFeedbackError] = useState("");
   const [feedbackSuccess, setFeedbackSuccess] = useState("");
   const [isSendingFeedback, setIsSendingFeedback] = useState(false);
+  const [copyrightYear, setCopyrightYear] = useState(2026);
   useBodyScrollLock(isFeedbackOpen);
+
+  useEffect(() => {
+    setCopyrightYear(new Date().getFullYear());
+  }, []);
 
   useEffect(() => {
     if (!isFeedbackOpen) return;
@@ -100,7 +105,7 @@ export default function Footer({ isAuthenticated = false }: FooterProps) {
 
       </div>
       <div className="footer-bottom">
-        <p>© {new Date().getFullYear()} Góc ăn ngon. Lưu giữ những cuộc hẹn ngon lành.</p>
+        <p>© {copyrightYear} Góc ăn ngon. Lưu giữ những cuộc hẹn ngon lành.</p>
         <p className="footer-made-with">Làm bằng <span aria-label="tình yêu" role="img">♡</span></p>
       </div>
       {isFeedbackOpen && createPortal((
