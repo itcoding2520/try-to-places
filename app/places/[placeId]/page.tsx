@@ -31,7 +31,7 @@ async function PlaceDetail({ params, searchParams }: { params: Promise<{ placeId
   const rawPage = Array.isArray(query.reviewPage) ? query.reviewPage[0] : query.reviewPage;
   const requestedPage = rawPage && /^\d+$/.test(rawPage) ? Number(rawPage) : 1;
   const rawTab = Array.isArray(query.tab) ? query.tab[0] : query.tab;
-  const detail = await getPlaceDetail(placeId, requestedPage);
+  const detail = await getPlaceDetail(placeId, requestedPage, rawTab === "reviews");
   if (!detail) notFound();
   const { place } = detail;
   const initialTab = rawTab === "photos" || (rawTab === "reviews" && place.is_public) || (rawTab === "journal" && place.is_owner) ? rawTab : "info";
@@ -57,7 +57,7 @@ async function PlaceDetail({ params, searchParams }: { params: Promise<{ placeId
       <PlaceImageGallery images={menuImages} label="Thực đơn" placeName={place.name} variant="grid" />
     </div>}
   </section>;
-  const tabReviews = place.is_public ? <section className="detail-panel detail-reviews" id="detail-reviews">
+  const tabReviews = place.is_public && rawTab === "reviews" ? <section className="detail-panel detail-reviews" id="detail-reviews">
     <span className="detail-eyebrow">ĐÁNH GIÁ CỘNG ĐỒNG</span>
     <h2>Khách ghé quán đánh giá</h2>
     {rating ? <div className="detail-review-score"><RatingStars className="detail-rating-stars" rating={rating.average_rating} /><strong>{rating.average_rating.toFixed(1)}<small>/5</small></strong><span>({detail.reviewCount} lượt đánh giá)</span></div> : <p className="detail-muted">{detail.reviewCount > 0 ? `Có ${detail.reviewCount} lượt chia sẻ, chưa có điểm chấm.` : "Quán chưa có lượt đánh giá. Điểm tổng hợp sẽ xuất hiện khi có người ghi lại đánh giá."}</p>}
@@ -113,7 +113,7 @@ async function PlaceDetail({ params, searchParams }: { params: Promise<{ placeId
         <PlaceImageGallery images={placeImages} label="Ảnh quán" placeName={place.name} variant="hero" />
       </section>
 
-      <PlaceDetailTabs key={initialTab} initialTab={initialTab} isPublic={place.is_public} hasJournal={place.is_owner} info={tabInfo} photos={tabPhotos} reviews={tabReviews} journal={tabJournal} aside={aside} />
+      <PlaceDetailTabs key={initialTab} initialTab={initialTab} isPublic={place.is_public} hasJournal={place.is_owner} info={tabInfo} photos={tabPhotos} reviews={tabReviews} reviewsLoaded={rawTab === "reviews" && place.is_public} journal={tabJournal} aside={aside} />
     </main>
   );
 }

@@ -9,7 +9,6 @@ import type { Place, PlaceImage } from "@/types/place";
 import { deletePlace, setPlaceWishlist, updatePlace } from "@/app/(private)/actions";
 import type { CreatePlaceState } from "@/app/(private)/actions";
 import { uploadPlaceImages, withoutPlaceImageFiles } from "@/lib/supabase/place-images";
-import { placeSlug } from "@/lib/places/slug";
 import PlaceStatusSelect from "./PlaceStatusSelect";
 import RatingStars from "./RatingStars";
 import { useBodyScrollLock } from "@/components/common/useBodyScrollLock";
@@ -246,7 +245,7 @@ export default function PlaceCard({ place, isAuthenticated, resumeWishlist = fal
         </button>
         <div className="cardtop">
           <div>
-            <h2 className="text-lg font-semibold"><Link className="place-detail-link" href={`/places/${placeSlug(place.name)}`}>{place.name}</Link></h2>
+            <h2 className="text-lg font-semibold"><Link className="place-detail-link" href={`/places/${place.id}`}>{place.name}</Link></h2>
             <span className="dish place-card-info"><DiningIcon />{place.specialties || "Chưa ghi món muốn thử"}</span>
           </div>
 
@@ -299,7 +298,7 @@ export default function PlaceCard({ place, isAuthenticated, resumeWishlist = fal
         )}
         {renderImageGroup("place", "Ảnh quán")}
         {renderImageGroup("menu", "Ảnh menu")}
-        <Link className="place-detail-entry" href={`/places/${placeSlug(place.name)}`}>Xem chi tiết →</Link>
+        <Link className="place-detail-entry" href={`/places/${place.id}`}>Xem chi tiết →</Link>
         <div className={`cardbottom ${place.is_owner ? "place-card-owned-actions" : "place-card-readonly-actions"}`}>
           {place.address?.trim() && (
             <a

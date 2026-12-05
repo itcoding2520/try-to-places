@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 
 type PlaceTab = "info" | "photos" | "reviews" | "journal";
 
@@ -11,11 +12,13 @@ type PlaceDetailTabsProps = {
   info: ReactNode;
   photos: ReactNode;
   reviews?: ReactNode;
+  reviewsLoaded: boolean;
   journal?: ReactNode;
   aside: ReactNode;
 };
 
-export default function PlaceDetailTabs({ initialTab, isPublic, hasJournal, info, photos, reviews, journal, aside }: PlaceDetailTabsProps) {
+export default function PlaceDetailTabs({ initialTab, isPublic, hasJournal, info, photos, reviews, reviewsLoaded, journal, aside }: PlaceDetailTabsProps) {
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState<PlaceTab>(initialTab);
   const tabs: { id: PlaceTab; label: string }[] = [
     { id: "info", label: "Thông tin" },
@@ -40,6 +43,10 @@ export default function PlaceDetailTabs({ initialTab, isPublic, hasJournal, info
     url.searchParams.set("tab", tab);
     if (tab !== "reviews") url.searchParams.delete("reviewPage");
     url.hash = "";
+    if (tab === "reviews" && !reviewsLoaded) {
+      router.push(`${url.pathname}${url.search}`, { scroll: false });
+      return;
+    }
     window.history.pushState(null, "", `${url.pathname}${url.search}`);
   }
 
@@ -53,7 +60,9 @@ export default function PlaceDetailTabs({ initialTab, isPublic, hasJournal, info
     document.getElementById(`place-tab-${nextTab.id}`)?.focus();
   }
 
-  const content = { info, photos, reviews, journal }[activeTab];
+  const content = activeTab === "reviews" && !reviewsLoaded
+    ? <section className="detail-panel" aria-live="polite"><h2>Đánh giá cộng đồng</h2><p className="detail-muted">Đang tải đánh giá…</p></section>
+    : { info, photos, reviews, journal }[activeTab];
   return <div className="detail-tab-layout">
     <nav aria-label="Nội dung trang quán" className="detail-tabs" role="tablist">
       {tabs.map((tab) => <button aria-controls={`place-tabpanel-${tab.id}`} aria-selected={activeTab === tab.id} id={`place-tab-${tab.id}`} key={tab.id} onClick={() => selectTab(tab.id)} onKeyDown={(event) => handleTabKeyDown(event, tab.id)} role="tab" tabIndex={activeTab === tab.id ? 0 : -1} type="button">{tab.label}</button>)}
