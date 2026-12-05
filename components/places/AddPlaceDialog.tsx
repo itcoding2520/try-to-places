@@ -4,11 +4,13 @@ import { useActionState, useCallback, useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation";
 import { createPlace, type CreatePlaceState } from "@/app/(private)/actions";
 import { uploadPlaceImages, withoutPlaceImageFiles } from "@/lib/supabase/place-images";
+import { useBodyScrollLock } from "@/components/common/useBodyScrollLock";
 
 const initialState: CreatePlaceState = {};
 
-export default function AddPlaceDialog() {
+export default function AddPlaceDialog({ openOnLoad = false }: { openOnLoad?: boolean }) {
   const [isOpen, setIsOpen] = useState(false);
+  useBodyScrollLock(isOpen);
   const [hasCreatedPlace, setHasCreatedPlace] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const createdPlaceIdRef = useRef<string | null>(null);
@@ -46,6 +48,12 @@ export default function AddPlaceDialog() {
     return { success: true };
   }, [router]);
   const [state, formAction, isPending] = useActionState(submitPlace, initialState);
+
+  useEffect(() => {
+    if (!openOnLoad) return;
+    setIsOpen(true);
+    window.history.replaceState(null, "", window.location.pathname);
+  }, [openOnLoad]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -132,6 +140,12 @@ export default function AddPlaceDialog() {
                   </select>
                 </label>
               </div>
+
+              <label className="place-visibility-toggle">
+                <input name="is_public" type="hidden" value="false" />
+                <input name="is_public" type="checkbox" value="true" />
+                <span><b>Công khai quán này</b><small>Người khác và khách chưa đăng nhập có thể tìm thấy quán cùng ảnh/menu.</small></span>
+              </label>
 
               <div className="place-media-upload-grid">
                 <label className="place-form-field">

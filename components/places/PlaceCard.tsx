@@ -1,16 +1,20 @@
 'use client';
 
 import Image from "next/image";
-import { useActionState, useCallback, useEffect, useRef, useState, useTransition } from "react";
+import Link from "next/link";
+import { useActionState, useCallback, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
 import type { Place, PlaceImage } from "@/types/place";
-import { changePlaceStatus, deletePlace, updatePlace } from "@/app/(private)/actions";
+import { changePlaceStatus, deletePlace, setPlaceWishlist, updatePlace } from "@/app/(private)/actions";
 import type { CreatePlaceState } from "@/app/(private)/actions";
 import { uploadPlaceImages, withoutPlaceImageFiles } from "@/lib/supabase/place-images";
+import { useBodyScrollLock } from "@/components/common/useBodyScrollLock";
 
 type PlaceCardProps = {
   place: Place;
+  isAuthenticated: boolean;
+  resumeWishlist?: boolean;
 };
 
 const initialState: CreatePlaceState = {};
@@ -39,19 +43,59 @@ function LocationIcon() {
   );
 }
 
-export default function PlaceCard({ place }: PlaceCardProps) {
+function PriceIcon() {
+  return (
+    <svg aria-hidden="true" className="place-info-icon" fill="none" viewBox="0 0 24 24">
+      <ellipse cx="9" cy="6" rx="6" ry="2.5" />
+      <path d="M3 6v3.5C3 10.9 5.7 12 9 12s6-1.1 6-2.5V6M3 9.5V13c0 1.4 2.7 2.5 6 2.5 1.7 0 3.3-.3 4.5-.9" />
+      <ellipse cx="16.5" cy="14" rx="4.5" ry="2" />
+      <path d="M12 14v3.2c0 1.1 2 2 4.5 2s4.5-.9 4.5-2V14" />
+    </svg>
+  );
+}
+
+export default function PlaceCard({ place, isAuthenticated, resumeWishlist = false }: PlaceCardProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [isConfirmDelete, setIsConfirmDelete] = useState(false);
+  const [isPublicOverride, setIsPublicOverride] = useState<boolean | null>(null);
   const [isMobileActionsOpen, setIsMobileActionsOpen] = useState(false);
   const [statusError, setStatusError] = useState("");
   const [galleryTab, setGalleryTab] = useState<GalleryTab | null>(null);
+  useBodyScrollLock(isOpen || isConfirmDelete || galleryTab !== null);
+  const [loadedGalleryImages, setLoadedGalleryImages] = useState<PlaceImage[] | null>(null);
+  const [galleryLoading, setGalleryLoading] = useState(false);
   const [activeGalleryIndex, setActiveGalleryIndex] = useState(0);
   const [thumbnailRatios, setThumbnailRatios] = useState<Record<string, number>>({});
   const [isStatusPending, startStatusTransition] = useTransition();
+  const [isWishlistPending, startWishlistTransition] = useTransition();
+  const [isWishlisted, setWishlisted] = useOptimistic(place.is_saved);
+  const [wishlistError, setWishlistError] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
   const activeThumbnailRef = useRef<HTMLButtonElement>(null);
   const mobileActionsRef = useRef<HTMLDivElement>(null);
+  const resumedWishlistRef = useRef(false);
   const router = useRouter();
+
+  const toggleWishlist = useCallback(() => {
+    const shouldSave = !isWishlisted;
+    setWishlistError("");
+    startWishlistTransition(async () => {
+      setWishlisted(shouldSave);
+      const result = await setPlaceWishlist(place.id, shouldSave);
+      if (!result.success) {
+        setWishlistError(result.error ?? "Không thể cập nhật quán đã lưu.");
+        return;
+      }
+      router.refresh();
+    });
+  }, [isWishlisted, place.id, router]);
+
+  useEffect(() => {
+    if (!resumedWishlistRef.current && resumeWishlist && isAuthenticated && place.is_public && !place.is_owner && !place.is_saved) {
+      resumedWishlistRef.current = true;
+      toggleWishlist();
+    }
+  }, [isAuthenticated, place.id, place.is_owner, place.is_public, place.is_saved, resumeWishlist, toggleWishlist]);
 
   function changeStatusRandomly() {
     const availableStatuses = (Object.keys(statusLabels) as Place["status"][])
@@ -100,9 +144,12 @@ export default function PlaceCard({ place }: PlaceCardProps) {
 
   const [stateRemove, formActionRemove, isPendingRemove] = useActionState(removePlace, initialState);
 
+  const isPublic = isPublicOverride ?? place.is_public;
+
+  const displayedImages = loadedGalleryImages ?? place.images;
   const allGalleryImages = [
-    ...place.images.filter((image) => image.image_type === "place"),
-    ...place.images.filter((image) => image.image_type === "menu"),
+    ...displayedImages.filter((image) => image.image_type === "place"),
+    ...displayedImages.filter((image) => image.image_type === "menu"),
   ];
   const galleryImages = galleryTab === "all"
     ? allGalleryImages
@@ -111,6 +158,14 @@ export default function PlaceCard({ place }: PlaceCardProps) {
       : [];
 
   function openGallery(imageType: PlaceImage["image_type"], index: number) {
+    if (!loadedGalleryImages) {
+      setGalleryLoading(true);
+      void fetch(`/api/places/${encodeURIComponent(place.id)}/images`, { cache: "no-store" })
+        .then((response) => { if (!response.ok) throw new Error(); return response.json(); })
+        .then((data: { images: PlaceImage[] }) => setLoadedGalleryImages(data.images))
+        .catch(() => setLoadedGalleryImages(place.images))
+        .finally(() => setGalleryLoading(false));
+    }
     const clickedImage = place.images.filter((image) => image.image_type === imageType)[index];
     setGalleryTab("all");
     setActiveGalleryIndex(Math.max(0, allGalleryImages.findIndex((image) => image.id === clickedImage?.id)));
@@ -205,31 +260,72 @@ export default function PlaceCard({ place }: PlaceCardProps) {
 
   return (
     <>
-      <article className="card" data-place-id={place.id}>
+      <article className={`card${isOpen || isConfirmDelete || galleryTab ? " has-open-dialog" : ""}`} data-place-id={place.id}>
+        <button className="mobile-place-cover" type="button" aria-label={`Xem ảnh ${place.name}`} disabled={!allGalleryImages.length} onClick={() => { setGalleryTab("all"); setActiveGalleryIndex(0); }}>
+          {allGalleryImages[0] ? <Image alt={place.name} src={allGalleryImages[0].url} fill sizes="32vw" unoptimized /> : <span>Chưa có ảnh</span>}
+        </button>
         <div className="cardtop">
           <div>
             <h2 className="text-lg font-semibold">{place.name}</h2>
             <span className="dish place-card-info"><DiningIcon />{place.specialties || "Chưa ghi món muốn thử"}</span>
           </div>
 
-          <span className={`status ${place.status}`}>
-            {statusLabels[place.status]}
-          </span>
+          <div className={`place-card-badges${place.is_public && !place.is_owner ? " has-wishlist" : ""}`}>
+            {place.is_owner && <span className={`status ${place.status}`}>{statusLabels[place.status]}</span>}
+            {place.is_public && (
+              <span aria-label="Quán được chia sẻ công khai" className="status place-public-status">
+                <svg aria-hidden="true" fill="none" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18m0-18a14 14 0 0 0 0 18"/></svg>
+                Công khai
+              </span>
+            )}
+            {place.is_public && !place.is_owner && (
+              isAuthenticated ? (
+                <button
+                  aria-label={isWishlisted ? `Bỏ ${place.name} khỏi quán đã lưu` : `Lưu ${place.name} vào quán đã lưu`}
+                  aria-pressed={isWishlisted}
+                  className={`wishlist-action${isWishlisted ? " is-saved" : ""}`}
+                  disabled={isWishlistPending}
+                  onClick={toggleWishlist}
+                  title={isWishlisted ? "Bỏ khỏi quán đã lưu" : "Lưu quán yêu thích"}
+                  type="button"
+                >
+                  <HeartIcon filled={isWishlisted} />
+                </button>
+              ) : (
+                <Link aria-label={`Đăng nhập để lưu ${place.name}`} className="wishlist-action" href={`/login?returnTo=${encodeURIComponent(`/?wishlist=${encodeURIComponent(place.id)}`)}`} title="Đăng nhập để lưu quán">
+                  <HeartIcon filled={false} />
+                </Link>
+              )
+            )}
+          </div>
         </div>
 
         <p className="details place-card-info">
           <LocationIcon />{place.address ?? "Chưa có địa chỉ"}
         </p>
 
-        <p className="price">
+        <p className="price place-price-row">
+          <PriceIcon />
           {place.average_dish_price_vnd !== null
             ? `${place.average_dish_price_vnd.toLocaleString("vi-VN")}đ / món`
             : "Chưa có giá"}
         </p>
         {renderImageGroup("place", "Ảnh quán")}
         {renderImageGroup("menu", "Ảnh menu")}
-        <div className="cardbottom">
-          <button
+        <div className={`cardbottom ${place.is_owner ? "place-card-owned-actions" : "place-card-readonly-actions"}`}>
+          {place.address?.trim() && (
+            <a
+              aria-label={`Xem ${place.name} trên Google Maps (mở tab mới)`}
+              className="place-directions"
+              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place.address.trim())}`}
+              rel="noopener noreferrer"
+              target="_blank"
+            >
+              <svg aria-hidden="true" fill="none" viewBox="0 0 24 24"><path d="m12 2 10 10-10 10L2 12 10 2Z" fill="currentColor"/><path d="M8 16v-5h8m-3-3 3 3-3 3" stroke="white" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8"/></svg>
+              Đường đi
+            </a>
+          )}
+          {place.is_owner && <><button
             aria-label={`Đổi ngẫu nhiên trạng thái, hiện tại: ${statusLabels[place.status]}`}
             className="smallbtn place-status-action"
             data-action="status"
@@ -239,7 +335,7 @@ export default function PlaceCard({ place }: PlaceCardProps) {
           >
             {isStatusPending ? "Đang cập nhật…" : "↻ Đổi trạng thái"}
           </button>
-          <button className="smallbtn desktop-card-action" data-action="edit" onClick={() => setIsOpen(true)}>Sửa</button>
+          <button className="smallbtn desktop-card-action" data-action="edit" onClick={() => { setIsPublicOverride(null); setIsOpen(true); }}>Sửa</button>
           <button className="smallbtn desktop-card-action" data-action="delete" onClick={() => setIsConfirmDelete(true)}>Xoá</button>
           <div className="mobile-card-actions" ref={mobileActionsRef}>
             <button
@@ -254,13 +350,15 @@ export default function PlaceCard({ place }: PlaceCardProps) {
             </button>
             {isMobileActionsOpen && (
               <div className="place-card-action-menu" id={`place-actions-${place.id}`} role="menu">
-                <button data-action="edit" onClick={() => { setIsMobileActionsOpen(false); setIsOpen(true); }} role="menuitem" type="button">Sửa quán</button>
+              <button data-action="edit" onClick={() => { setIsMobileActionsOpen(false); setIsPublicOverride(null); setIsOpen(true); }} role="menuitem" type="button">Sửa quán</button>
                 <button data-action="delete" onClick={() => { setIsMobileActionsOpen(false); setIsConfirmDelete(true); }} role="menuitem" type="button">Xóa quán</button>
               </div>
             )}
           </div>
+          </> }
         </div>
         {statusError && <p className="place-form-error" role="alert">{statusError}</p>}
+        {wishlistError && <p className="place-form-error" role="alert">{wishlistError}</p>}
       </article>
 
       {isOpen && (
@@ -324,6 +422,12 @@ export default function PlaceCard({ place }: PlaceCardProps) {
                   </select>
                 </label>
               </div>
+
+              <label className="place-visibility-toggle">
+                <input name="is_public" type="hidden" value="false" />
+                <input checked={isPublic} name="is_public" onChange={(event) => setIsPublicOverride(event.currentTarget.checked)} type="checkbox" value="true" />
+                <span><b>Công khai quán này</b><small>Người khác và khách chưa đăng nhập có thể tìm thấy quán cùng ảnh/menu.</small></span>
+              </label>
 
               <div className="place-media-upload-grid">
                 <label className="place-form-field">
@@ -473,6 +577,7 @@ export default function PlaceCard({ place }: PlaceCardProps) {
                 </aside>
               )}
               <div className="place-gallery-main">
+                {galleryLoading && <p role="status">Đang tải ảnh…</p>}
                 {galleryImages.length > 0 ? <div className="place-gallery-stage">
                   <Image
                     alt={`${galleryImages[activeGalleryIndex]?.image_type === "menu" ? "Thực đơn" : "Ảnh quán"} ${activeGalleryIndex + 1} của ${place.name}`}
@@ -511,4 +616,8 @@ export default function PlaceCard({ place }: PlaceCardProps) {
       )}
     </>
   );
+}
+
+function HeartIcon({ filled }: { filled: boolean }) {
+  return <svg aria-hidden="true" fill={filled ? "currentColor" : "none"} viewBox="0 0 24 24"><path d="M20.8 8.9c0 5.1-8.8 11-8.8 11s-8.8-5.9-8.8-11A4.7 4.7 0 0 1 12 6.2a4.7 4.7 0 0 1 8.8 2.7Z" /></svg>;
 }
