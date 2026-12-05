@@ -20,43 +20,49 @@ export type PublicPlaceReview = {
   images: { id: string; url: string }[];
 };
 
-export async function getPlaceDetail(idOrSlug: string, requestedReviewPage = 1) {
+export async function getPlaceDetail(idOrSlug: string, requestedReviewPage = 1, includeReviews = false) {
   const db = await createClient();
-  const { data: claimsData } = await db.auth.getClaims();
-  const userId = typeof claimsData?.claims?.sub === "string" ? claimsData.claims.sub : null;
+  const claimsPromise = db.auth.getClaims();
+  let userId: string | null = null;
   const fields = "id,name,address,specialties,place_types,average_dish_price_vnd,status,is_public";
   let id = idOrSlug;
   if (!uuidPattern.test(idOrSlug)) {
-    const [{ data: candidates, error: lookupError }, ownedCandidates] = await Promise.all([
+    const [{ data: claimsData }, { data: candidates, error: lookupError }] = await Promise.all([
+      claimsPromise,
       db.from("places").select("id,name").order("created_at", { ascending: false }),
-      userId
-        ? db.from("places").select("id,name").eq("user_id", userId).order("created_at", { ascending: false })
-        : Promise.resolve({ data: [], error: null }),
     ]);
+    userId = typeof claimsData?.claims?.sub === "string" ? claimsData.claims.sub : null;
     if (lookupError) throw new Error("Không thể tải quán. Vui lòng thử lại.");
     const matches = (candidates ?? []).filter((candidate) => placeSlug(candidate.name) === idOrSlug);
     if (!matches.length) return null;
-    if (ownedCandidates.error) throw new Error("Không thể tải quán. Vui lòng thử lại.");
-    const matchingIds = new Set(matches.map((candidate) => candidate.id));
-    id = ownedCandidates.data?.find((candidate) => matchingIds.has(candidate.id))?.id ?? matches[0].id;
+    if (userId) {
+      const { data: ownedCandidates, error: ownedCandidatesError } = await db.from("places").select("id,name").eq("user_id", userId).in("id", matches.map((candidate) => candidate.id));
+      if (ownedCandidatesError) throw new Error("Không thể tải quán. Vui lòng thử lại.");
+      const matchingIds = new Set(matches.map((candidate) => candidate.id));
+      id = ownedCandidates?.find((candidate) => matchingIds.has(candidate.id))?.id ?? matches[0].id;
+    } else id = matches[0].id;
   }
-  const [{ data: row, error }, { data: owned, error: ownerError }, { data: imageRows, error: imageError }, { data: reviewRow, error: reviewError }] = await Promise.all([
+  const [{ data: claimsData }, { data: row, error }, { data: imageRows, error: imageError }, { data: reviewRow, error: reviewError }] = await Promise.all([
+    claimsPromise,
     db.from("places").select(fields).eq("id", id).maybeSingle(),
-    userId ? db.from("places").select("id").eq("id", id).eq("user_id", userId).maybeSingle() : Promise.resolve({ data: null, error: null }),
     db.from("place_images").select("id,storage_path,image_type,sort_order").eq("place_id", id).order("sort_order"),
     db.from("place_review_summaries").select("average_rating,review_count").eq("place_id", id).maybeSingle(),
   ]);
+  userId = userId ?? (typeof claimsData?.claims?.sub === "string" ? claimsData.claims.sub : null);
   if (error) throw new Error("Không thể tải quán. Vui lòng thử lại.");
   if (!row) return null;
-  if (ownerError) throw new Error("Không thể tải quán. Vui lòng thử lại.");
   if (imageError) throw new Error("Không thể tải ảnh quán.");
   if (reviewError) throw new Error("Không thể tải đánh giá quán.");
+  const { data: owned, error: ownerError } = userId
+    ? await db.from("places").select("id").eq("id", id).eq("user_id", userId).maybeSingle()
+    : { data: null, error: null };
+  if (ownerError) throw new Error("Không thể tải quán. Vui lòng thử lại.");
   let reviews: PublicPlaceReview[] = [];
-  let reviewCount = 0;
+  let reviewCount = Number(reviewRow?.review_count ?? 0);
   let reviewPage = 1;
   let reviewTotalPages = 0;
   let reviewImageRows: { id: string; visit_id: string; storage_path: string; sort_order: number }[] = [];
-  if (row.is_public) {
+  if (row.is_public && includeReviews) {
     const page = Number.isInteger(requestedReviewPage) && requestedReviewPage > 0 ? requestedReviewPage : 1;
     const fetchPage = async (currentPage: number) => db.from("place_public_reviews")
       .select("visit_id,visited_at,created_at,amount_spent_vnd,review_content,notes,dishes_to_order,rating,food_rating,value_rating,atmosphere_rating", { count: "exact" })
