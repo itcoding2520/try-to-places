@@ -1,6 +1,8 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import LoginForm from "@/components/auth/LoginForm";
+import { createClient } from "@/lib/supabase/server";
 
 type LoginPageProps = {
   searchParams: Promise<{
@@ -29,7 +31,12 @@ async function LoginCard({ searchParams }: LoginPageProps) {
   const { error, registered, returnTo, reset } = await searchParams;
   const hasError = error === "invalid" || (Array.isArray(error) && error.includes("invalid"));
   const registrationStatus = Array.isArray(registered) ? registered[0] : registered;
-  const loginReturnTo = Array.isArray(returnTo) ? returnTo[0] ?? "/" : returnTo ?? "/";
+  const requestedReturnTo = Array.isArray(returnTo) ? returnTo[0] : returnTo;
+  const loginReturnTo = getSafeLoginReturnTo(requestedReturnTo);
+
+  const supabase = await createClient();
+  const { data: claimsData } = await supabase.auth.getClaims();
+  if (typeof claimsData?.claims?.sub === "string") redirect(loginReturnTo);
 
   return (
     <section className="login-card">
@@ -59,6 +66,7 @@ async function LoginCard({ searchParams }: LoginPageProps) {
         <p className="login-subtitle">Đăng nhập để xem danh sách quán của bạn</p>
         <span aria-hidden="true" className="login-brush" />
         {registrationStatus === "created" && <p className="login-success" role="status">Tạo tài khoản thành công. Đăng nhập để tiếp tục.</p>}
+        {registrationStatus === "confirmed" && <p className="login-success" role="status">Email đã được xác nhận. Bạn có thể đăng nhập ngay.</p>}
         {registrationStatus === "confirm-email" && <p className="login-success" role="status">Nếu cần xác nhận email, hãy kiểm tra hộp thư trước khi đăng nhập.</p>}
         {reset === "success" && <p className="login-success" role="status">Đổi mật khẩu thành công. Đăng nhập để tiếp tục.</p>}
         <LoginForm hasError={hasError} returnTo={loginReturnTo} />
@@ -67,4 +75,11 @@ async function LoginCard({ searchParams }: LoginPageProps) {
       </div>
     </section>
   );
+}
+
+function getSafeLoginReturnTo(value?: string) {
+  if (!value || !value.startsWith("/") || value.startsWith("//")) return "/";
+  const destination = new URL(value, "http://localhost");
+  if (destination.origin !== "http://localhost" || destination.pathname.startsWith("/login")) return "/";
+  return value;
 }

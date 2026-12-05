@@ -176,6 +176,7 @@ export async function changePlaceStatus(formData: FormData): Promise<CreatePlace
 
   revalidateTag("public-places", "max");
   revalidatePath("/");
+  revalidatePath(`/places/${id}`);
   return { success: true };
 }
 
