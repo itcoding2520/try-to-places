@@ -3,7 +3,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import type { Place } from "@/types/place";
 
-type PlaceRow = Pick<Place, "id" | "name" | "specialties" | "address" | "place_types" | "average_dish_price_vnd" | "status" | "is_public"> & { created_at: string; cached_images?: Place["images"]; public_review_summary?: Place["public_review_summary"] };
+type PlaceRow = Pick<Place, "id" | "name" | "slug" | "specialties" | "address" | "place_types" | "average_dish_price_vnd" | "status" | "is_public"> & { created_at: string; cached_images?: Place["images"]; public_review_summary?: Place["public_review_summary"] };
 type PlaceImageRow = { id: string; place_id: string; storage_path: string; image_type: "place" | "menu"; sort_order: number };
 type PublicReviewSummary = NonNullable<Place["public_review_summary"]>;
 
@@ -20,7 +20,7 @@ async function getCachedPublicPlaces(limit: number): Promise<PlaceRow[]> {
   );
   const { data, error } = await supabase
     .from("places")
-    .select("id, name, specialties, address, place_types, average_dish_price_vnd, status, is_public, created_at")
+    .select("id, name, slug, specialties, address, place_types, average_dish_price_vnd, status, is_public, created_at")
     .eq("is_public", true)
     .order("created_at", { ascending: false })
     .range(0, limit - 1);
@@ -53,7 +53,7 @@ export async function getPlaces(offset = 0): Promise<{ places: Place[]; isAuthen
 
   const [ownedResult, wishlistResult] = await Promise.all([
     userId
-      ? supabase.from("places").select("id, name, specialties, address, place_types, average_dish_price_vnd, status, is_public, created_at").eq("user_id", userId).order("created_at", { ascending: false }).range(0, offset + 23)
+      ? supabase.from("places").select("id, name, slug, specialties, address, place_types, average_dish_price_vnd, status, is_public, created_at").eq("user_id", userId).order("created_at", { ascending: false }).range(0, offset + 23)
       : Promise.resolve({ data: [], error: null }),
     userId
       ? supabase.from("place_wishlists").select("place_id").eq("user_id", userId)

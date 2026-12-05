@@ -9,6 +9,7 @@ import VisitJournal from "@/components/places/VisitJournal";
 import PlaceDetailTabs from "@/components/places/PlaceDetailTabs";
 import PlaceImageGallery from "@/components/places/PlaceImageGallery";
 import SharePlaceButton from "@/components/places/SharePlaceButton";
+import LoadingPlaceDetail from "./loading";
 
 const placeTypeLabels: Record<string, string> = {
   cafe_garden: "Cà phê sân vườn",
@@ -22,7 +23,7 @@ const placeTypeLabels: Record<string, string> = {
 };
 
 export default function PlaceDetailPage({ params, searchParams }: { params: Promise<{ placeId: string }>; searchParams: Promise<{ reviewPage?: string | string[]; tab?: string | string[] }> }) {
-  return <Suspense fallback={<main className="place-detail-page"><Link href="/">← Về danh sách quán</Link><p role="status">Đang tải quán…</p></main>}><PlaceDetail params={params} searchParams={searchParams} /></Suspense>;
+  return <Suspense fallback={<LoadingPlaceDetail />}><PlaceDetail params={params} searchParams={searchParams} /></Suspense>;
 }
 
 async function PlaceDetail({ params, searchParams }: { params: Promise<{ placeId: string }>; searchParams: Promise<{ reviewPage?: string | string[]; tab?: string | string[] }> }) {
