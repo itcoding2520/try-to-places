@@ -3,8 +3,9 @@ import { cacheLife, cacheTag } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import type { Place } from "@/types/place";
 
-type PlaceRow = Pick<Place, "id" | "name" | "specialties" | "address" | "place_types" | "average_dish_price_vnd" | "status" | "is_public"> & { created_at: string; cached_images?: Place["images"] };
+type PlaceRow = Pick<Place, "id" | "name" | "specialties" | "address" | "place_types" | "average_dish_price_vnd" | "status" | "is_public"> & { created_at: string; cached_images?: Place["images"]; public_review_summary?: Place["public_review_summary"] };
 type PlaceImageRow = { id: string; place_id: string; storage_path: string; image_type: "place" | "menu"; sort_order: number };
+type PublicReviewSummary = NonNullable<Place["public_review_summary"]>;
 
 // Public rows and their signed image URLs are identical for every visitor, so
 // cache this part independently from account-specific ownership and wishlist data.
@@ -26,8 +27,20 @@ async function getCachedPublicPlaces(limit: number): Promise<PlaceRow[]> {
 
   if (error) throw new Error(`Không thể tải danh sách quán công khai: ${error.message}`);
   const places = (data ?? []) as PlaceRow[];
+  const placeIds = places.map((place) => place.id);
+  if (!placeIds.length) return places;
 
-  return places;
+  const { data: summaries, error: summaryError } = await supabase
+    .from("place_review_summaries")
+    .select("place_id,average_rating,review_count")
+    .in("place_id", placeIds);
+  if (summaryError) throw new Error(`Không thể tải đánh giá quán: ${summaryError.message}`);
+
+  const reviewSummaries = new Map((summaries ?? []).map((summary) => [summary.place_id, {
+    average_rating: Number(summary.average_rating),
+    review_count: Number(summary.review_count),
+  } satisfies PublicReviewSummary]));
+  return places.map((place) => ({ ...place, public_review_summary: reviewSummaries.get(place.id) ?? null }));
 }
 
 export async function getPlaces(offset = 0): Promise<{ places: Place[]; isAuthenticated: boolean; hasMore: boolean }> {
@@ -83,12 +96,14 @@ export async function getPlaces(offset = 0): Promise<{ places: Place[]; isAuthen
   }
 
   const savedIds = new Set((wishlistResult.data ?? []).map((item) => item.place_id));
+  const publicReviewSummaries = new Map(publicPlaces.map((place) => [place.id, place.public_review_summary ?? null]));
   const places = pageRows.map((place) => {
     const imageRows = privateImages.get(place.id) ?? [];
     return {
       ...place,
       is_owner: ownedIds.has(place.id),
       is_saved: savedIds.has(place.id),
+      public_review_summary: place.is_public ? publicReviewSummaries.get(place.id) ?? null : null,
       images: imageRows.map((image) => ({ id: image.id, image_type: image.image_type, sort_order: image.sort_order, url: image.storage_path })),
     };
   });

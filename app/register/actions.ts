@@ -34,6 +34,7 @@ export async function register(formData: FormData) {
   const { data, error } = await supabase.auth.signUp({
     email: email.trim().toLowerCase(),
     password,
+    options: { emailRedirectTo: "https://quandedanh.online/login?registered=confirmed" },
   });
 
   if (error) redirect(`/register?error=signup${returnToQuery}`);

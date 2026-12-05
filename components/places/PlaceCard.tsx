@@ -6,9 +6,12 @@ import { useActionState, useCallback, useEffect, useOptimistic, useRef, useState
 import { useRouter } from "next/navigation";
 
 import type { Place, PlaceImage } from "@/types/place";
-import { changePlaceStatus, deletePlace, setPlaceWishlist, updatePlace } from "@/app/(private)/actions";
+import { deletePlace, setPlaceWishlist, updatePlace } from "@/app/(private)/actions";
 import type { CreatePlaceState } from "@/app/(private)/actions";
 import { uploadPlaceImages, withoutPlaceImageFiles } from "@/lib/supabase/place-images";
+import { placeSlug } from "@/lib/places/slug";
+import PlaceStatusSelect from "./PlaceStatusSelect";
+import RatingStars from "./RatingStars";
 import { useBodyScrollLock } from "@/components/common/useBodyScrollLock";
 
 type PlaceCardProps = {
@@ -59,14 +62,12 @@ export default function PlaceCard({ place, isAuthenticated, resumeWishlist = fal
   const [isConfirmDelete, setIsConfirmDelete] = useState(false);
   const [isPublicOverride, setIsPublicOverride] = useState<boolean | null>(null);
   const [isMobileActionsOpen, setIsMobileActionsOpen] = useState(false);
-  const [statusError, setStatusError] = useState("");
   const [galleryTab, setGalleryTab] = useState<GalleryTab | null>(null);
   useBodyScrollLock(isOpen || isConfirmDelete || galleryTab !== null);
   const [loadedGalleryImages, setLoadedGalleryImages] = useState<PlaceImage[] | null>(null);
   const [galleryLoading, setGalleryLoading] = useState(false);
   const [activeGalleryIndex, setActiveGalleryIndex] = useState(0);
   const [thumbnailRatios, setThumbnailRatios] = useState<Record<string, number>>({});
-  const [isStatusPending, startStatusTransition] = useTransition();
   const [isWishlistPending, startWishlistTransition] = useTransition();
   const [isWishlisted, setWishlisted] = useOptimistic(place.is_saved);
   const [wishlistError, setWishlistError] = useState("");
@@ -96,27 +97,6 @@ export default function PlaceCard({ place, isAuthenticated, resumeWishlist = fal
       toggleWishlist();
     }
   }, [isAuthenticated, place.id, place.is_owner, place.is_public, place.is_saved, resumeWishlist, toggleWishlist]);
-
-  function changeStatusRandomly() {
-    const availableStatuses = (Object.keys(statusLabels) as Place["status"][])
-      .filter((status) => status !== place.status);
-    const nextStatus = availableStatuses[Math.floor(Math.random() * availableStatuses.length)];
-    if (!nextStatus) return;
-
-    const formData = new FormData();
-    formData.set("id", place.id);
-    formData.set("status", nextStatus);
-    setStatusError("");
-
-    startStatusTransition(async () => {
-      const result = await changePlaceStatus(formData);
-      if (result.success) {
-        router.refresh();
-      } else {
-        setStatusError(result.error ?? "Không thể đổi trạng thái.");
-      }
-    });
-  }
 
   const submitPlace = useCallback(async (previousState: CreatePlaceState, formData: FormData) => {
     const images = formData.getAll("place_images").filter((value): value is File => value instanceof File && value.size > 0);
@@ -266,7 +246,7 @@ export default function PlaceCard({ place, isAuthenticated, resumeWishlist = fal
         </button>
         <div className="cardtop">
           <div>
-            <h2 className="text-lg font-semibold">{place.name}</h2>
+            <h2 className="text-lg font-semibold"><Link className="place-detail-link" href={`/places/${placeSlug(place.name)}`}>{place.name}</Link></h2>
             <span className="dish place-card-info"><DiningIcon />{place.specialties || "Chưa ghi món muốn thử"}</span>
           </div>
 
@@ -310,8 +290,16 @@ export default function PlaceCard({ place, isAuthenticated, resumeWishlist = fal
             ? `${place.average_dish_price_vnd.toLocaleString("vi-VN")}đ / món`
             : "Chưa có giá"}
         </p>
+        {place.is_public && place.public_review_summary && (
+          <p className="place-card-review-summary">
+            <RatingStars className="place-card-rating-stars" rating={place.public_review_summary.average_rating} />
+            <strong>{place.public_review_summary.average_rating.toFixed(1)}</strong>
+            <span>({place.public_review_summary.review_count} đánh giá)</span>
+          </p>
+        )}
         {renderImageGroup("place", "Ảnh quán")}
         {renderImageGroup("menu", "Ảnh menu")}
+        <Link className="place-detail-entry" href={`/places/${placeSlug(place.name)}`}>Xem chi tiết →</Link>
         <div className={`cardbottom ${place.is_owner ? "place-card-owned-actions" : "place-card-readonly-actions"}`}>
           {place.address?.trim() && (
             <a
@@ -325,16 +313,7 @@ export default function PlaceCard({ place, isAuthenticated, resumeWishlist = fal
               Đường đi
             </a>
           )}
-          {place.is_owner && <><button
-            aria-label={`Đổi ngẫu nhiên trạng thái, hiện tại: ${statusLabels[place.status]}`}
-            className="smallbtn place-status-action"
-            data-action="status"
-            disabled={isStatusPending}
-            onClick={changeStatusRandomly}
-            type="button"
-          >
-            {isStatusPending ? "Đang cập nhật…" : "↻ Đổi trạng thái"}
-          </button>
+          {place.is_owner && <><PlaceStatusSelect placeId={place.id} status={place.status} />
           <button className="smallbtn desktop-card-action" data-action="edit" onClick={() => { setIsPublicOverride(null); setIsOpen(true); }}>Sửa</button>
           <button className="smallbtn desktop-card-action" data-action="delete" onClick={() => setIsConfirmDelete(true)}>Xoá</button>
           <div className="mobile-card-actions" ref={mobileActionsRef}>
@@ -357,7 +336,6 @@ export default function PlaceCard({ place, isAuthenticated, resumeWishlist = fal
           </div>
           </> }
         </div>
-        {statusError && <p className="place-form-error" role="alert">{statusError}</p>}
         {wishlistError && <p className="place-form-error" role="alert">{wishlistError}</p>}
       </article>
 
