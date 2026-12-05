@@ -3,6 +3,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { redirect } from "next/navigation";
+import { placeSlug } from "@/lib/places/slug";
 
 export type CreatePlaceState = {
   error?: string;
@@ -45,17 +46,26 @@ export async function createPlace(
     if (duplicateError) return { error: "Không thể kiểm tra quán trùng. Vui lòng thử lại." };
     if (duplicate) return { error: "Đã có quán công khai cùng tên và địa chỉ." };
   }
-  const { data, error } = await supabase.from("places").insert({
+  const id = crypto.randomUUID();
+  const baseSlug = placeSlug(name) || "quan";
+  const placeValues = {
+    id,
     name,
+    slug: baseSlug,
     specialties: specialties || null,
     address: address || null,
     average_dish_price_vnd: priceValue ? Number(priceValue) : null,
     status,
     is_public: isPublic,
-  }).select("id").single();
+  };
+  let { data, error } = await supabase.from("places").insert(placeValues).select("id").single();
 
-  if (error) {
-    if (error.code === "23505") return { error: "Đã có quán công khai cùng tên và địa chỉ." };
+  if (error?.code === "23505") {
+    ({ data, error } = await supabase.from("places").insert({ ...placeValues, slug: `${baseSlug}-${id}` }).select("id").single());
+  }
+
+  if (error || !data) {
+    if (error?.code === "23505") return { error: "Đã có quán công khai cùng tên và địa chỉ." };
     return { error: "Không thể lưu quán. Vui lòng thử lại." };
   }
 

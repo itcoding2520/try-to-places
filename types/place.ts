@@ -1,6 +1,7 @@
 export interface Place {
     id: string;
     name: string;
+    slug: string;
     specialties: string | null;
     address: string | null;
     place_types: string[];

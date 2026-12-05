@@ -245,7 +245,7 @@ export default function PlaceCard({ place, isAuthenticated, resumeWishlist = fal
         </button>
         <div className="cardtop">
           <div>
-            <h2 className="text-lg font-semibold"><Link className="place-detail-link" href={`/places/${place.id}`}>{place.name}</Link></h2>
+            <h2 className="text-lg font-semibold"><Link className="place-detail-link" href={`/places/${place.slug}`}>{place.name}</Link></h2>
             <span className="dish place-card-info"><DiningIcon />{place.specialties || "Chưa ghi món muốn thử"}</span>
           </div>
 
@@ -298,7 +298,6 @@ export default function PlaceCard({ place, isAuthenticated, resumeWishlist = fal
         )}
         {renderImageGroup("place", "Ảnh quán")}
         {renderImageGroup("menu", "Ảnh menu")}
-        <Link className="place-detail-entry" href={`/places/${place.id}`}>Xem chi tiết →</Link>
         <div className={`cardbottom ${place.is_owner ? "place-card-owned-actions" : "place-card-readonly-actions"}`}>
           {place.address?.trim() && (
             <a

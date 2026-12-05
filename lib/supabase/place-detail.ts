@@ -1,7 +1,6 @@
 import { createClient } from "./server";
 import type { Place, PlaceVisit } from "@/types/place";
 import { uuidPattern } from "@/lib/places/status";
-import { placeSlug } from "@/lib/places/slug";
 
 export const PUBLIC_REVIEW_PAGE_SIZE = 10;
 
@@ -24,23 +23,17 @@ export async function getPlaceDetail(idOrSlug: string, requestedReviewPage = 1, 
   const db = await createClient();
   const claimsPromise = db.auth.getClaims();
   let userId: string | null = null;
-  const fields = "id,name,address,specialties,place_types,average_dish_price_vnd,status,is_public";
+  const fields = "id,name,slug,address,specialties,place_types,average_dish_price_vnd,status,is_public";
   let id = idOrSlug;
   if (!uuidPattern.test(idOrSlug)) {
-    const [{ data: claimsData }, { data: candidates, error: lookupError }] = await Promise.all([
+    const [{ data: claimsData }, { data: matchedPlace, error: lookupError }] = await Promise.all([
       claimsPromise,
-      db.from("places").select("id,name").order("created_at", { ascending: false }),
+      db.from("places").select("id").eq("slug", idOrSlug).maybeSingle(),
     ]);
     userId = typeof claimsData?.claims?.sub === "string" ? claimsData.claims.sub : null;
     if (lookupError) throw new Error("Không thể tải quán. Vui lòng thử lại.");
-    const matches = (candidates ?? []).filter((candidate) => placeSlug(candidate.name) === idOrSlug);
-    if (!matches.length) return null;
-    if (userId) {
-      const { data: ownedCandidates, error: ownedCandidatesError } = await db.from("places").select("id,name").eq("user_id", userId).in("id", matches.map((candidate) => candidate.id));
-      if (ownedCandidatesError) throw new Error("Không thể tải quán. Vui lòng thử lại.");
-      const matchingIds = new Set(matches.map((candidate) => candidate.id));
-      id = ownedCandidates?.find((candidate) => matchingIds.has(candidate.id))?.id ?? matches[0].id;
-    } else id = matches[0].id;
+    if (!matchedPlace) return null;
+    id = matchedPlace.id;
   }
   const [{ data: claimsData }, { data: row, error }, { data: imageRows, error: imageError }, { data: reviewRow, error: reviewError }] = await Promise.all([
     claimsPromise,
