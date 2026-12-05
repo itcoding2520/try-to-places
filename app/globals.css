@@ -934,6 +934,7 @@ button, input, select {
     font-weight: 700;
     color: var(--ink);
 }
+.place-price-row { display: flex; align-items: center; gap: 9px; }
 .status {
     border-radius: 30px;
     padding: 6px 9px;
@@ -1242,7 +1243,7 @@ button, input, select {
   .place-public-status { font-size: 8px; }
   .place-card-info.details { font-size: 11px; line-height: 1.35; gap: 4px; margin: 5px 0 3px; color: #3e3933; }
   .place-info-icon { width: 14px; height: 14px; flex-basis: 14px; }
-  .card .price { font-size: 11px; line-height: 1.4; color: #3e3933; margin: 0 0 5px; }
+  .card .price { font-size: 11px; line-height: 1.4; color: #3e3933; margin: 0 0 5px; gap: 4px;}
   .place-card-media-group { margin-top: 2px; }
   .place-card-media-group > span { display: none; }
   .place-card-media-strip { gap: 4px; }

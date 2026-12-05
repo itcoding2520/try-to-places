@@ -43,6 +43,17 @@ function LocationIcon() {
   );
 }
 
+function PriceIcon() {
+  return (
+    <svg aria-hidden="true" className="place-info-icon" fill="none" viewBox="0 0 24 24">
+      <ellipse cx="9" cy="6" rx="6" ry="2.5" />
+      <path d="M3 6v3.5C3 10.9 5.7 12 9 12s6-1.1 6-2.5V6M3 9.5V13c0 1.4 2.7 2.5 6 2.5 1.7 0 3.3-.3 4.5-.9" />
+      <ellipse cx="16.5" cy="14" rx="4.5" ry="2" />
+      <path d="M12 14v3.2c0 1.1 2 2 4.5 2s4.5-.9 4.5-2V14" />
+    </svg>
+  );
+}
+
 export default function PlaceCard({ place, isAuthenticated, resumeWishlist = false }: PlaceCardProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [isConfirmDelete, setIsConfirmDelete] = useState(false);
@@ -293,7 +304,8 @@ export default function PlaceCard({ place, isAuthenticated, resumeWishlist = fal
           <LocationIcon />{place.address ?? "Chưa có địa chỉ"}
         </p>
 
-        <p className="price">
+        <p className="price place-price-row">
+          <PriceIcon />
           {place.average_dish_price_vnd !== null
             ? `${place.average_dish_price_vnd.toLocaleString("vi-VN")}đ / món`
             : "Chưa có giá"}
