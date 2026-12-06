@@ -17,6 +17,19 @@ function isPublicChecked(formData: FormData): boolean {
   return formData.getAll("is_public").some((value) => value === "true" || value === "on" || value === "1");
 }
 
+function getPlaceCoordinates(formData: FormData): { latitude: number | null; longitude: number | null } | { error: string } {
+  const latitudeValue = String(formData.get("latitude") ?? "").trim();
+  const longitudeValue = String(formData.get("longitude") ?? "").trim();
+  if (!latitudeValue && !longitudeValue) return { latitude: null, longitude: null };
+  if (!latitudeValue || !longitudeValue) return { error: "Vui lòng nhập đủ vị trí trên bản đồ." };
+  const latitude = Number(latitudeValue);
+  const longitude = Number(longitudeValue);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+    return { error: "Tọa độ trên bản đồ không hợp lệ." };
+  }
+  return { latitude, longitude };
+}
+
 export async function createPlace(
   _previousState: CreatePlaceState,
   formData: FormData,
@@ -25,12 +38,14 @@ export async function createPlace(
   const specialties = String(formData.get("specialties") ?? "").trim();
   const address = String(formData.get("address") ?? "").trim();
   const priceValue = String(formData.get("average_dish_price_vnd") ?? "").trim();
+  const coordinates = getPlaceCoordinates(formData);
   const status = String(formData.get("status") ?? "want_to_try");
   const isPublic = isPublicChecked(formData);
 
   if (!name) {
     return { error: "Vui lòng nhập tên quán." };
   }
+  if ("error" in coordinates) return { error: coordinates.error };
 
   if (priceValue && (!/^\d+$/.test(priceValue) || Number(priceValue) <= 0)) {
     return { error: "Giá dự kiến phải là số lớn hơn 0." };
@@ -54,6 +69,7 @@ export async function createPlace(
     slug: baseSlug,
     specialties: specialties || null,
     address: address || null,
+    ...coordinates,
     average_dish_price_vnd: priceValue ? Number(priceValue) : null,
     status,
     is_public: isPublic,
@@ -83,6 +99,7 @@ export async function updatePlace(
   const specialties = String(formData.get("specialties") ?? "").trim();
   const address = String(formData.get("address") ?? "").trim();
   const priceValue = String(formData.get("average_dish_price_vnd") ?? "").trim();
+  const coordinates = getPlaceCoordinates(formData);
   const status = String(formData.get("status") ?? "want_to_try");
   const isPublic = isPublicChecked(formData);
 
@@ -93,6 +110,7 @@ export async function updatePlace(
   if (!name) {
     return { error: "Vui lòng nhập tên quán." };
   }
+  if ("error" in coordinates) return { error: coordinates.error };
 
   if (priceValue && (!/^\d+$/.test(priceValue) || Number(priceValue) <= 0 || !Number.isSafeInteger(Number(priceValue)) || Number(priceValue) > 2_147_483_647)) {
     return { error: "Giá dự kiến phải là số lớn hơn 0." };
@@ -112,6 +130,7 @@ export async function updatePlace(
     name,
     specialties: specialties || null,
     address: address || null,
+    ...coordinates,
     average_dish_price_vnd: priceValue ? Number(priceValue) : null,
     status,
     is_public: isPublic,

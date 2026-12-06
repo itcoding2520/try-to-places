@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { createPlace, type CreatePlaceState } from "@/app/(private)/actions";
 import { uploadPlaceImages, withoutPlaceImageFiles } from "@/lib/supabase/place-images";
 import { useBodyScrollLock } from "@/components/common/useBodyScrollLock";
+import PlaceLocationFields from "./PlaceLocationFields";
 
 const initialState: CreatePlaceState = {};
 
@@ -118,6 +119,8 @@ export default function AddPlaceDialog({ openOnLoad = false }: { openOnLoad?: bo
                 <input name="address" placeholder="Nhập địa chỉ đầy đủ của quán" />
                 <small>Nhập số nhà, tên đường, phường/xã và quận/huyện nếu có.</small>
               </label>
+
+              <PlaceLocationFields />
 
               <div className="place-form-row">
                 <label className="place-form-field">
