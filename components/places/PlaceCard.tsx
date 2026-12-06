@@ -12,11 +12,13 @@ import { uploadPlaceImages, withoutPlaceImageFiles } from "@/lib/supabase/place-
 import PlaceStatusSelect from "./PlaceStatusSelect";
 import RatingStars from "./RatingStars";
 import { useBodyScrollLock } from "@/components/common/useBodyScrollLock";
+import PlaceLocationFields from "./PlaceLocationFields";
 
 type PlaceCardProps = {
   place: Place;
   isAuthenticated: boolean;
   resumeWishlist?: boolean;
+  distanceKm?: number;
 };
 
 const initialState: CreatePlaceState = {};
@@ -56,7 +58,7 @@ function PriceIcon() {
   );
 }
 
-export default function PlaceCard({ place, isAuthenticated, resumeWishlist = false }: PlaceCardProps) {
+export default function PlaceCard({ place, isAuthenticated, resumeWishlist = false, distanceKm }: PlaceCardProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [isConfirmDelete, setIsConfirmDelete] = useState(false);
   const [isPublicOverride, setIsPublicOverride] = useState<boolean | null>(null);
@@ -282,6 +284,7 @@ export default function PlaceCard({ place, isAuthenticated, resumeWishlist = fal
         <p className="details place-card-info">
           <LocationIcon />{place.address ?? "Chưa có địa chỉ"}
         </p>
+        {distanceKm !== undefined && <p className="place-distance">Cách bạn {distanceKm < 1 ? `${Math.round(distanceKm * 1000)} m` : `${distanceKm.toFixed(1)} km`}</p>}
 
         <p className="price place-price-row">
           <PriceIcon />
@@ -375,6 +378,8 @@ export default function PlaceCard({ place, isAuthenticated, resumeWishlist = fal
                 <input name="address" placeholder="Nhập địa chỉ đầy đủ của quán" defaultValue={place.address || ""}/>
                 <small>Có thể để trống nếu chưa biết địa chỉ.</small>
               </label>
+
+              <PlaceLocationFields address={place.address} latitude={place.latitude} longitude={place.longitude} />
 
               <div className="place-form-row">
                 <label className="place-form-field">

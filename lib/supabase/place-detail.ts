@@ -23,7 +23,7 @@ export async function getPlaceDetail(idOrSlug: string, requestedReviewPage = 1, 
   const db = await createClient();
   const claimsPromise = db.auth.getClaims();
   let userId: string | null = null;
-  const fields = "id,name,slug,address,specialties,place_types,average_dish_price_vnd,status,is_public";
+  const fields = "id,name,slug,address,latitude,longitude,specialties,place_types,average_dish_price_vnd,status,is_public";
   let id = idOrSlug;
   if (!uuidPattern.test(idOrSlug)) {
     const [{ data: claimsData }, { data: matchedPlace, error: lookupError }] = await Promise.all([

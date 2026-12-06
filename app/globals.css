@@ -374,6 +374,16 @@ button, input, select {
 .place-filter-search-wrap > svg { position: absolute; left: 14px; z-index: 1; width: 19px; height: 19px; stroke: #24382d; stroke-width: 1.8; pointer-events: none; }
 .place-filter-select { position: relative; display: flex; flex: 0 1 240px; min-width: 160px; align-items: center; }
 .place-filter-select > svg { position: absolute; left: 14px; z-index: 1; width: 18px; height: 18px; stroke: #24382d; stroke-width: 1.8; pointer-events: none; }
+.place-nearby-button { display: inline-flex; min-height: 41px; flex: 0 0 auto; align-items: center; justify-content: center; gap: 7px; padding: 0 13px; border: 1px solid #c9d5c8; border-radius: 12px; background: #fff; color: #24452d; font-size: 13px; font-weight: 650; white-space: nowrap; }
+.place-nearby-button svg { width: 17px; height: 17px; stroke: currentColor; stroke-width: 1.8; }
+.place-nearby-button:hover, .place-nearby-button.is-active { border-color: #24452d; background: #24452d; color: #fff; }
+.place-nearby-button:disabled { cursor: wait; opacity: .65; }
+.place-radius-select { flex-basis: 140px; min-width: 120px; }
+.place-nearby-message { margin: -8px 0 14px; color: #566858; font-size: 12px; line-height: 1.5; }
+.place-distance { margin: -8px 0 8px 25px; color: #32633c; font-size: 12px; font-weight: 700; }
+.place-location-fields { margin-bottom: 14px; }
+.place-location-fields .place-form-field { margin-bottom: 0; }
+.place-location-fields small a { color: #275e36; text-decoration: underline; text-underline-offset: 2px; }
 .place-filters select {
   width: 100%;
   min-height: 41px;
@@ -1221,6 +1231,8 @@ button, input, select {
   .mobile-place-count { display: inline-flex; white-space: nowrap; padding: 4px 9px; border-radius: 20px; color: #ad3a17; background: #f9e7d6; font-size: 12px; }
   .place-filters { display: grid; grid-template-columns: 1fr 1fr; padding: 0; background: transparent; gap: 8px; margin-bottom: 12px; }
   .place-filter-search-wrap { grid-column: 1 / -1; width: 100%; max-width: none; }
+  .place-nearby-button { width: 100%; min-width: 0; padding: 0 8px; font-size: 12px; }
+  .place-radius-select { width: 100%; min-width: 0; }
   .place-search { width: 100%; min-height: 43px; border: 1px solid #cfcac0; border-radius: 15px; background: transparent; }
   .place-filter-select { min-width: 0; width: 100%; min-height: 39px; padding: 0 9px; border-radius: 12px;  }
   .place-filter-select select { width: 100%; min-width: 0; font-size: 12px; background: transparent; }

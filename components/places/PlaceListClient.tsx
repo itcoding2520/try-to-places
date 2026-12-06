@@ -7,6 +7,16 @@ import PlaceCard from "./PlaceCard";
 import { useBodyScrollLock } from "@/components/common/useBodyScrollLock";
 
 type PlaceListClientProps = { places: Place[]; isAuthenticated: boolean; resumeWishlistPlaceId?: string; initialHasMore?: boolean };
+type UserLocation = { latitude: number; longitude: number };
+
+function distanceKm(from: UserLocation, to: UserLocation): number {
+  const radians = (degrees: number) => degrees * Math.PI / 180;
+  const latitudeDelta = radians(to.latitude - from.latitude);
+  const longitudeDelta = radians(to.longitude - from.longitude);
+  const value = Math.sin(latitudeDelta / 2) ** 2
+    + Math.cos(radians(from.latitude)) * Math.cos(radians(to.latitude)) * Math.sin(longitudeDelta / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(value), Math.sqrt(1 - value));
+}
 
 const priority: Place["status"][] = ["want_to_try", "want_to_return", "visited"];
 
@@ -54,6 +64,11 @@ export default function PlaceListClient({ places: initialPlaces, isAuthenticated
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedView, setSelectedView] = useState<PlaceListView>("all");
   const [wishlistToResume, setWishlistToResume] = useState<string | null>(null);
+  const [nearbyLocation, setNearbyLocation] = useState<UserLocation | null>(null);
+  const [nearbyActive, setNearbyActive] = useState(false);
+  const [nearbyRadius, setNearbyRadius] = useState(5);
+  const [nearbyLoading, setNearbyLoading] = useState(false);
+  const [nearbyError, setNearbyError] = useState("");
 
   useEffect(() => {
     if (!resumeWishlistPlaceId) return;
@@ -82,11 +97,21 @@ export default function PlaceListClient({ places: initialPlaces, isAuthenticated
     || (selectedView === "community" && place.is_public)
     || (selectedView === "saved" && place.is_saved));
   const addresses = [...new Set(scopedPlaces.map((place) => getArea(place.address)))].sort((a, b) => a.localeCompare(b, "vi"));
-  const visiblePlaces = scopedPlaces.filter((place) =>
+  const filteredPlaces = scopedPlaces.filter((place) =>
     (selectedAddress === "all" || getArea(place.address) === selectedAddress)
     && (selectedStatus === "all" || place.status === selectedStatus),
   ).filter((place) => !searchQuery.trim() || [place.name, place.specialties, place.address]
     .some((value) => value?.toLocaleLowerCase("vi").includes(searchQuery.trim().toLocaleLowerCase("vi"))));
+  const distances = new Map<string, number>();
+  const visiblePlaces = nearbyActive && nearbyLocation
+    ? filteredPlaces.flatMap((place) => {
+      if (place.latitude == null || place.longitude == null) return [];
+      const distance = distanceKm(nearbyLocation, { latitude: place.latitude, longitude: place.longitude });
+      if (distance > nearbyRadius) return [];
+      distances.set(place.id, distance);
+      return [place];
+    }).sort((a, b) => (distances.get(a.id) ?? 0) - (distances.get(b.id) ?? 0))
+    : filteredPlaces;
   const pickerPlaces = useMemo(
     () => isAuthenticated ? places : places.filter((place) => place.is_public),
     [isAuthenticated, places],
@@ -100,6 +125,58 @@ export default function PlaceListClient({ places: initialPlaces, isAuthenticated
     setSelectedAddress("all");
     setSelectedStatus("all");
     setSearchQuery("");
+    setNearbyActive(false);
+    setNearbyError("");
+  }
+
+  async function turnOnNearby() {
+    if (nearbyActive) {
+      setNearbyActive(false);
+      setNearbyError("");
+      return;
+    }
+    if (!navigator.geolocation) {
+      setNearbyError("Trình duyệt này chưa hỗ trợ lấy vị trí hiện tại.");
+      return;
+    }
+    if (loadingRef.current) {
+      setNearbyError("Danh sách quán đang tải. Vui lòng thử lại sau giây lát.");
+      return;
+    }
+    setNearbyLoading(true);
+    setNearbyError("");
+    loadingRef.current = true;
+    navigator.geolocation.getCurrentPosition(async ({ coords }) => {
+      const location = { latitude: coords.latitude, longitude: coords.longitude };
+      setLoading(true);
+      try {
+        let accumulated = [...extraPlaces];
+        let nextOffset = initialPlaces.length + accumulated.length;
+        let more = hasMore;
+        while (more) {
+          const response = await fetch(`/api/places?offset=${nextOffset}`);
+          if (!response.ok) throw new Error("load failed");
+          const data: { places: Place[]; hasMore: boolean } = await response.json();
+          accumulated = [...accumulated, ...data.places.filter((place) => !initialPlaces.some((initial) => initial.id === place.id) && !accumulated.some((loaded) => loaded.id === place.id))];
+          nextOffset += data.places.length;
+          more = data.hasMore;
+        }
+        setExtraPlaces(accumulated);
+        setHasMore(false);
+        setNearbyLocation(location);
+        setNearbyActive(true);
+      } catch {
+        setNearbyError("Chưa thể tải hết danh sách quán để lọc khoảng cách. Vui lòng thử lại.");
+      } finally {
+        loadingRef.current = false;
+        setLoading(false);
+        setNearbyLoading(false);
+      }
+    }, () => {
+      loadingRef.current = false;
+      setNearbyLoading(false);
+      setNearbyError("Không lấy được vị trí. Hãy cho phép trình duyệt truy cập vị trí rồi thử lại.");
+    }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
   }
 
   useEffect(() => {
@@ -193,6 +270,11 @@ export default function PlaceListClient({ places: initialPlaces, isAuthenticated
               {addresses.map((address) => <option key={address} value={address}>{address}</option>)}
             </select>
           </label>
+          <button className={`place-nearby-button${nearbyActive ? " is-active" : ""}`} disabled={nearbyLoading} onClick={() => void turnOnNearby()} type="button">
+            <svg aria-hidden="true" fill="none" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.5"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3"/></svg>
+            {nearbyLoading ? "Đang tìm…" : nearbyActive ? "Tắt gần đây" : "Gần tôi"}
+          </button>
+          {nearbyActive && <label className="place-filter-select place-radius-select"><span className="sr-only">Bán kính tìm quán</span><select aria-label="Bán kính tìm quán" value={nearbyRadius} onChange={(event) => setNearbyRadius(Number(event.target.value))}><option value={1}>Trong 1 km</option><option value={3}>Trong 3 km</option><option value={5}>Trong 5 km</option><option value={10}>Trong 10 km</option><option value={25}>Trong 25 km</option></select></label>}
           <label className="place-filter-select">
             <span className="sr-only">Trạng thái</span>
             <svg aria-hidden="true" fill="none" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10m-7 6h4"/><circle cx="8" cy="6" r="2"/><circle cx="15" cy="12" r="2"/></svg>
@@ -203,7 +285,7 @@ export default function PlaceListClient({ places: initialPlaces, isAuthenticated
               <option value="visited">Đã đi</option>
             </select>
           </label>
-          {(selectedAddress !== "all" || selectedStatus !== "all" || searchQuery !== "") && (
+          {(selectedAddress !== "all" || selectedStatus !== "all" || searchQuery !== "" || nearbyActive) && (
             <button
               className="place-filter-reset"
               onClick={resetFilters}
@@ -215,12 +297,14 @@ export default function PlaceListClient({ places: initialPlaces, isAuthenticated
           <span className="place-filter-count">{visiblePlaces.length} quán</span>
         </section>
       )}
+      {nearbyError && <p className="place-nearby-message" role="status">{nearbyError}</p>}
+      {nearbyActive && !nearbyError && <p className="place-nearby-message" role="status">Vị trí của bạn chỉ dùng để tìm quán gần đây, không được lưu. {visiblePlaces.length} quán có tọa độ trong bán kính {nearbyRadius} km.</p>}
       <section className="cards mb-10 md:mb-20" id="cards">
         {scopedPlaces.length === 0
           ? <p className="place-filter-empty">{selectedView === "saved" ? "Bạn chưa lưu quán nào. Nhấn biểu tượng trái tim trên quán công khai để thêm vào đây." : selectedView === "mine" || (selectedView === "all" && isAuthenticated) ? "Bạn chưa lưu quán nào." : "Chưa có quán nào được chia sẻ công khai."}</p>
           : visiblePlaces.length === 0
-            ? <p className="place-filter-empty">Không có quán nào khớp với bộ lọc này.</p>
-            : visiblePlaces.map((place) => <PlaceCard isAuthenticated={isAuthenticated} key={place.id} place={place} resumeWishlist={place.id === wishlistToResume} />)}
+            ? <p className="place-filter-empty">{nearbyActive ? "Chưa có quán nào có vị trí bản đồ trong bán kính này." : "Không có quán nào khớp với bộ lọc này."}</p>
+            : visiblePlaces.map((place) => <PlaceCard distanceKm={distances.get(place.id)} isAuthenticated={isAuthenticated} key={place.id} place={place} resumeWishlist={place.id === wishlistToResume} />)}
       </section>
 
       <div ref={sentinel} aria-live="polite">{loading && "Đang tải thêm quán…"}{loadError && <button type="button" onClick={loadMore}>Tải lại</button>}</div>
